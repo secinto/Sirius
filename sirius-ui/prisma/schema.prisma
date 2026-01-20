@@ -59,7 +59,84 @@ model Vulnerability {
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
+    // Enhanced CVE detection fields
+    confidenceScore     Float?   // 0.0-1.0 confidence in detection accuracy
+    confidenceReason    String?  // Reason for confidence score (e.g., "exact_version_match", "version_range")
+    cpeMatchResult      String?  // CPE matching result JSON
+    cpeMatched          Boolean  @default(false) // Whether CPE matching was successful
+    detectedVersion     String?  // The version detected by scanner
+    versionMatchType    String?  // "exact", "range", "partial", "unknown"
+    backportDetected    Boolean  @default(false) // Whether backported patch was detected
+    backportSource      String?  // Source of backport info (e.g., "debian-security", "rhel-errata")
+    falsePositiveStatus String   @default("unreviewed") // "unreviewed", "confirmed", "false_positive", "remediated"
+    falsePositiveReason String?  // User-provided reason for false positive marking
+    falsePositiveReviewedBy String? // User who reviewed the false positive
+    falsePositiveReviewedAt DateTime? // When the false positive was reviewed
+    verificationMethod  String?  // "passive_banner", "active_probe", "manual"
+    lastVerifiedAt      DateTime? // Last time vulnerability was actively verified
+    nvdCacheId          Int?     // Reference to NVD cache entry
+    nvdCache            NvdCache? @relation(fields: [nvdCacheId], references: [id])
+
     @@map("vulnerabilities")
+}
+
+// NVD Cache for local storage of CVE data
+model NvdCache {
+    id              Int      @id @default(autoincrement())
+    cveId           String   @unique // CVE-2021-1234
+    rawData         String   // Full NVD JSON response
+    description     String?
+    cvssV2Score     Float?
+    cvssV2Vector    String?
+    cvssV31Score    Float?
+    cvssV31Vector   String?
+    cvssV40Score    Float?
+    cvssV40Vector   String?
+    cpeConfigurations String? // JSON of CPE configurations for matching
+    publishedDate   DateTime?
+    lastModifiedDate DateTime?
+    cisaKev         Boolean  @default(false) // CISA Known Exploited Vulnerability
+    cisaKevDueDate  DateTime?
+    weaknesses      String?  // CWE IDs as JSON array
+    references      String?  // Reference URLs as JSON array
+    fetchedAt       DateTime @default(now())
+    expiresAt       DateTime // Cache expiration time
+    fetchSource     String   @default("nvd_api") // "nvd_api", "nvd_feed", "manual"
+
+    vulnerabilities Vulnerability[]
+
+    @@map("nvd_cache")
+}
+
+// Backport tracking for enterprise Linux distributions
+model BackportAdvisory {
+    id              Int      @id @default(autoincrement())
+    cveId           String   // CVE being patched
+    distribution    String   // "debian", "ubuntu", "rhel", "centos", "suse"
+    distributionVersion String // e.g., "bullseye", "22.04", "8"
+    packageName     String   // Affected package name
+    patchedVersion  String   // Version that includes the fix
+    advisoryId      String?  // DSA-xxxx, RHSA-xxxx, USN-xxxx
+    advisoryUrl     String?
+    publishedDate   DateTime?
+    fetchedAt       DateTime @default(now())
+
+    @@unique([cveId, distribution, distributionVersion, packageName])
+    @@map("backport_advisories")
+}
+
+// Version detection confidence rules
+model VersionConfidenceRule {
+    id              Int      @id @default(autoincrement())
+    serviceName     String   // e.g., "apache", "nginx", "openssh"
+    versionPattern  String   // Regex pattern for version extraction
+    confidenceBoost Float    // Adjustment to confidence score
+    reason          String   // Why this pattern affects confidence
+    isActive        Boolean  @default(true)
+    createdAt       DateTime @default(now())
+    updatedAt       DateTime @updatedAt
+
+    @@map("version_confidence_rules")
 }
 
 model Scan {
